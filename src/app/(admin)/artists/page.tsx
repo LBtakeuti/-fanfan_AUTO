@@ -27,6 +27,8 @@ export default function ArtistsPage() {
   const [selectedArtistId, setSelectedArtistId] = useState<string | null>(null)
   const [watchUrls, setWatchUrls] = useState<WatchUrl[]>([])
   const [isLoadingUrls, setIsLoadingUrls] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Artist | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   const fetchArtists = async () => {
     try {
@@ -114,6 +116,37 @@ export default function ArtistsPage() {
     }
   }
 
+  const handleDeleteClick = (artist: Artist, e: React.MouseEvent) => {
+    e.stopPropagation()
+    setDeleteTarget(artist)
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return
+
+    setIsDeleting(true)
+    try {
+      const response = await fetch('/api/admin/artists', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: deleteTarget.id }),
+      })
+
+      if (response.ok) {
+        setDeleteTarget(null)
+        if (selectedArtistId === deleteTarget.id) {
+          setSelectedArtistId(null)
+          setWatchUrls([])
+        }
+        fetchArtists()
+      }
+    } catch (error) {
+      console.error('Failed to delete artist:', error)
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-gray-900">アーティスト管理</h1>
@@ -168,18 +201,21 @@ export default function ArtistsPage() {
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 登録日
               </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                操作
+              </th>
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
             {isLoading ? (
               <tr>
-                <td colSpan={4} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
                   読み込み中...
                 </td>
               </tr>
             ) : artists.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
                   アーティストが登録されていません
                 </td>
               </tr>
@@ -229,10 +265,18 @@ export default function ArtistsPage() {
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                       {new Date(artist.created_at).toLocaleDateString('ja-JP')}
                     </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm">
+                      <button
+                        onClick={(e) => handleDeleteClick(artist, e)}
+                        className="text-red-600 hover:text-red-900"
+                      >
+                        削除
+                      </button>
+                    </td>
                   </tr>
                   {selectedArtistId === artist.id && (
                     <tr key={`${artist.id}-urls`}>
-                      <td colSpan={4} className="px-6 py-4 bg-gray-50">
+                      <td colSpan={5} className="px-6 py-4 bg-gray-50">
                         <div className="ml-6">
                           <h4 className="text-sm font-medium text-gray-700 mb-2">
                             監視URL一覧
@@ -289,6 +333,48 @@ export default function ArtistsPage() {
           </tbody>
         </table>
       </div>
+
+      {/* 削除確認モーダル */}
+      {deleteTarget && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 overflow-hidden">
+            <div className="px-6 py-4 bg-red-600">
+              <h3 className="text-lg font-medium text-white">
+                アーティストを削除
+              </h3>
+            </div>
+            <div className="px-6 py-4">
+              <p className="text-gray-700 mb-4">
+                <span className="font-bold">{deleteTarget.name}</span> を削除しますか？
+              </p>
+              <div className="bg-yellow-50 border border-yellow-200 rounded-md p-3">
+                <p className="text-sm text-yellow-800 font-medium mb-1">
+                  以下のデータも同時に削除されます：
+                </p>
+                <ul className="text-sm text-yellow-700 list-disc list-inside">
+                  <li>このアーティストに紐づく監視URL</li>
+                  <li>このアーティストに紐づくニュース</li>
+                </ul>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-gray-50 flex justify-end gap-3">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+              >
+                キャンセル
+              </button>
+              <button
+                onClick={handleDeleteConfirm}
+                disabled={isDeleting}
+                className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 disabled:opacity-50"
+              >
+                {isDeleting ? '削除中...' : '削除する'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

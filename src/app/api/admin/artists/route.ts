@@ -63,3 +63,45 @@ export async function PATCH(request: NextRequest) {
 
   return NextResponse.json({ data })
 }
+
+// アーティスト削除（関連データも削除）
+export async function DELETE(request: NextRequest) {
+  const body = await request.json()
+  const id = body.id
+
+  if (!id) {
+    return NextResponse.json({ error: 'Artist ID is required' }, { status: 400 })
+  }
+
+  // 関連するニュースを削除
+  const { error: newsError } = await supabaseAdmin
+    .from('news_items')
+    .delete()
+    .eq('artist_id', id)
+
+  if (newsError) {
+    return NextResponse.json({ error: `Failed to delete news: ${newsError.message}` }, { status: 500 })
+  }
+
+  // 関連する監視URLを削除
+  const { error: urlsError } = await supabaseAdmin
+    .from('artist_watch_urls')
+    .delete()
+    .eq('artist_id', id)
+
+  if (urlsError) {
+    return NextResponse.json({ error: `Failed to delete watch URLs: ${urlsError.message}` }, { status: 500 })
+  }
+
+  // アーティストを削除
+  const { error: artistError } = await supabaseAdmin
+    .from('artists')
+    .delete()
+    .eq('id', id)
+
+  if (artistError) {
+    return NextResponse.json({ error: artistError.message }, { status: 500 })
+  }
+
+  return NextResponse.json({ success: true })
+}
