@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS public.artists (
   name text NOT NULL,
   name_kana text,
   image_url text,
+  is_cron_enabled boolean DEFAULT true,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );

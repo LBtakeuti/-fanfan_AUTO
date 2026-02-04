@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '../supabase'
 import { scrapeNews } from '../firecrawl'
-import { analyzeNews } from '../claude'
+import { analyzeNews } from '../ai'
 import { sendDiscordNotification } from '../notification'
 import { WatchUrl, CollectionSummary } from './types'
 import crypto from 'crypto'
@@ -8,14 +8,14 @@ import crypto from 'crypto'
 // コンテンツハッシュを生成
 function generateContentHash(title: string, content?: string): string {
   const data = `${title}:${content || ''}`
-  return crypto.createHash('md5').update(data).digest('hex')
+  return crypto.createHash('sha256').update(data).digest('hex')
 }
 
 // 単一の監視URLを処理
 async function processWatchUrl(
   watchUrl: WatchUrl & { artist: { name: string } }
-): Promise<{ newsFound: number; newNews: number; tourNews: number; notificationsSent: number }> {
-  const result = { newsFound: 0, newNews: 0, tourNews: 0, notificationsSent: 0 }
+): Promise<{ newsFound: number; newNews: number; tourNews: number; notificationsSent: number; skippedPastEvents: number }> {
+  const result = { newsFound: 0, newNews: 0, tourNews: 0, notificationsSent: 0, skippedPastEvents: 0 }
 
   // Firecrawlでスクレイピング
   const newsItems = await scrapeNews(watchUrl.url)
@@ -47,10 +47,29 @@ async function processWatchUrl(
 
     if (existingByHash) continue // ハッシュ重複はスキップ
 
+    // publishedAtが明らかに過去（30日以上前）のニュースはAI分析をスキップ
+    if (item.publishedAt) {
+      const publishedDate = new Date(item.publishedAt)
+      const thirtyDaysAgo = new Date()
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
+      if (!isNaN(publishedDate.getTime()) && publishedDate < thirtyDaysAgo) {
+        result.skippedPastEvents++
+        console.log(`Skipped old news (published ${item.publishedAt}): ${item.title}`)
+        continue
+      }
+    }
+
     result.newNews++
 
     // Claude APIでツアー判定
-    const analysis = await analyzeNews(item.title, item.content, watchUrl.artist.name)
+    const analysis = await analyzeNews(item.title, item.content, watchUrl.artist.name, item.publishedAt)
+
+    // 過去のイベントはスキップ（保存しない）
+    if (analysis.isPastEvent) {
+      result.skippedPastEvents++
+      console.log(`Skipped past event: ${item.title}`)
+      continue
+    }
 
     // DBに保存
     const { error: insertError } = await supabaseAdmin.from('news_items').insert({
@@ -110,6 +129,7 @@ export async function runCollection(jobType: 'cron' | 'manual'): Promise<Collect
     newNewsCount: 0,
     tourNewsCount: 0,
     notificationsSent: 0,
+    skippedPastEvents: 0,
     errors: 0,
   }
 
@@ -134,8 +154,11 @@ export async function runCollection(jobType: 'cron' | 'manual'): Promise<Collect
     return summary
   }
 
-  // is_cron_enabledでフィルタ（手動・Cron両方で適用）
-  const filteredUrls = watchUrls.filter((url) => url.artist?.is_cron_enabled === true)
+  // cronの場合はis_cron_enabled=trueのアーティストのみ、手動の場合は全て処理
+  const filteredUrls =
+    jobType === 'cron'
+      ? watchUrls.filter((url) => url.artist?.is_cron_enabled !== false)
+      : watchUrls
 
   // 各URLを処理
   for (const watchUrl of filteredUrls) {
@@ -147,6 +170,7 @@ export async function runCollection(jobType: 'cron' | 'manual'): Promise<Collect
       summary.newNewsCount += result.newNews
       summary.tourNewsCount += result.tourNews
       summary.notificationsSent += result.notificationsSent
+      summary.skippedPastEvents += result.skippedPastEvents
 
       // 成功を記録
       await supabaseAdmin
