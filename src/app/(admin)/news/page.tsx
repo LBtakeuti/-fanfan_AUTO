@@ -92,7 +92,7 @@ export default function NewsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <h1 className="text-2xl font-bold text-gray-900">ニュース一覧</h1>
         <div className="flex gap-2">
           <button
@@ -119,7 +119,7 @@ export default function NewsPage() {
       </div>
 
       {/* 選択モードのコントロール */}
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           onClick={toggleSelectMode}
           className={`px-3 py-1 text-sm rounded-md ${
@@ -152,7 +152,8 @@ export default function NewsPage() {
         )}
       </div>
 
-      <div className="bg-white shadow rounded-lg overflow-hidden">
+      {/* PC: テーブル表示 */}
+      <div className="hidden md:block bg-white shadow rounded-lg overflow-hidden">
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
@@ -247,9 +248,9 @@ export default function NewsPage() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     {item.notified ? (
-                      <span className="text-green-600">送信済み</span>
+                      <span className="text-green-600 text-sm">送信済み</span>
                     ) : (
-                      <span className="text-gray-400">-</span>
+                      <span className="text-gray-400 text-sm">-</span>
                     )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -260,6 +261,73 @@ export default function NewsPage() {
             )}
           </tbody>
         </table>
+      </div>
+
+      {/* モバイル: カード表示 */}
+      <div className="md:hidden space-y-3">
+        {isLoading ? (
+          <div className="space-y-3">
+            {[...Array(3)].map((_, i) => (
+              <div key={i} className="bg-white shadow rounded-lg p-4 h-24 animate-pulse" />
+            ))}
+          </div>
+        ) : news.length === 0 ? (
+          <div className="bg-white shadow rounded-lg p-6 text-center text-gray-500">
+            ニュースがありません
+          </div>
+        ) : (
+          news.map((item) => (
+            <div
+              key={item.id}
+              className={`bg-white shadow rounded-lg p-4 ${
+                selectedIds.has(item.id) ? 'ring-2 ring-indigo-500' : ''
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                {isSelectMode && (
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(item.id)}
+                    onChange={() => toggleSelect(item.id)}
+                    className="h-4 w-4 mt-1 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                )}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-xs text-gray-500">{item.artist?.name}</span>
+                    {item.is_tour_related ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                        {item.tour_category || 'ツアー'}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                        その他
+                      </span>
+                    )}
+                    {item.notified && (
+                      <span className="text-green-600 text-xs">通知済</span>
+                    )}
+                  </div>
+                  {item.url ? (
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-indigo-600 hover:text-indigo-900 line-clamp-2"
+                    >
+                      {item.title}
+                    </a>
+                  ) : (
+                    <p className="text-sm text-gray-900 line-clamp-2">{item.title}</p>
+                  )}
+                  <p className="text-xs text-gray-400 mt-1">
+                    {new Date(item.created_at).toLocaleString('ja-JP')}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </div>
   )

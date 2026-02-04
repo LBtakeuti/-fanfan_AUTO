@@ -1,4 +1,4 @@
-import { TourAnalysis } from './claude'
+import { TourAnalysis } from './ai'
 
 const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL
 

@@ -24,6 +24,8 @@ export default function WatchUrlsPage() {
   const [artists, setArtists] = useState<Artist[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isAdding, setIsAdding] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<WatchUrl | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
   const [newUrl, setNewUrl] = useState({
     artist_id: '',
     url: '',
@@ -72,6 +74,48 @@ export default function WatchUrlsPage() {
       console.error('Failed to add watch URL:', error)
     } finally {
       setIsAdding(false)
+    }
+  }
+
+  const toggleActive = async (url: WatchUrl) => {
+    try {
+      const response = await fetch('/api/admin/watch-urls', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: url.id, is_active: !url.is_active }),
+      })
+
+      if (response.ok) {
+        setWatchUrls(
+          watchUrls.map((u) =>
+            u.id === url.id ? { ...u, is_active: !u.is_active } : u
+          )
+        )
+      }
+    } catch (error) {
+      console.error('Failed to toggle active:', error)
+    }
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return
+
+    setIsDeleting(true)
+    try {
+      const response = await fetch('/api/admin/watch-urls', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: deleteTarget.id }),
+      })
+
+      if (response.ok) {
+        setDeleteTarget(null)
+        fetchData()
+      }
+    } catch (error) {
+      console.error('Failed to delete watch URL:', error)
+    } finally {
+      setIsDeleting(false)
     }
   }
 
@@ -149,18 +193,21 @@ export default function WatchUrlsPage() {
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 最終チェック
               </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                操作
+              </th>
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
             {isLoading ? (
               <tr>
-                <td colSpan={4} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
                   読み込み中...
                 </td>
               </tr>
             ) : watchUrls.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={5} className="px-6 py-4 text-center text-gray-500">
                   監視URLが登録されていません
                 </td>
               </tr>
@@ -177,19 +224,22 @@ export default function WatchUrlsPage() {
                       rel="noopener noreferrer"
                       className="text-indigo-600 hover:text-indigo-900 truncate block max-w-xs"
                     >
-                      {url.url}
+                      {url.site_name || url.url}
                     </a>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    {url.is_active ? (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                        有効
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                        無効
-                      </span>
-                    )}
+                    <button
+                      onClick={() => toggleActive(url)}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                        url.is_active ? 'bg-green-500' : 'bg-gray-200'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          url.is_active ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
                     {url.consecutive_errors > 0 && (
                       <span className="ml-2 text-xs text-red-600">
                         (エラー: {url.consecutive_errors}回)
@@ -201,12 +251,61 @@ export default function WatchUrlsPage() {
                       ? new Date(url.last_checked_at).toLocaleString('ja-JP')
                       : '未チェック'}
                   </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm">
+                    <button
+                      onClick={() => setDeleteTarget(url)}
+                      className="text-red-600 hover:text-red-900"
+                    >
+                      削除
+                    </button>
+                  </td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </div>
+
+      {/* 削除確認モーダル */}
+      {deleteTarget && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 overflow-hidden">
+            <div className="px-6 py-4 bg-red-600">
+              <h3 className="text-lg font-medium text-white">
+                監視URLを削除
+              </h3>
+            </div>
+            <div className="px-6 py-4">
+              <p className="text-gray-700 mb-2">
+                以下の監視URLを削除しますか？
+              </p>
+              <p className="text-sm text-gray-500 bg-gray-50 p-2 rounded break-all">
+                {deleteTarget.site_name || deleteTarget.url}
+              </p>
+              <div className="mt-3 bg-yellow-50 border border-yellow-200 rounded-md p-3">
+                <p className="text-sm text-yellow-800">
+                  このURLに紐づくニュースも削除されます。
+                </p>
+              </div>
+            </div>
+            <div className="px-6 py-4 bg-gray-50 flex justify-end gap-3">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+              >
+                キャンセル
+              </button>
+              <button
+                onClick={handleDeleteConfirm}
+                disabled={isDeleting}
+                className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 disabled:opacity-50"
+              >
+                {isDeleting ? '削除中...' : '削除する'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

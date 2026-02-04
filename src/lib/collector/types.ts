@@ -65,5 +65,6 @@ export type CollectionSummary = {
   newNewsCount: number
   tourNewsCount: number
   notificationsSent: number
+  skippedPastEvents: number
   errors: number
 }

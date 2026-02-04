@@ -39,7 +39,8 @@ export default function LogsPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-gray-900">収集ログ</h1>
 
-      <div className="bg-white shadow rounded-lg overflow-hidden">
+      {/* PC: テーブル表示 */}
+      <div className="hidden md:block bg-white shadow rounded-lg overflow-hidden">
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
@@ -128,6 +129,59 @@ export default function LogsPage() {
             )}
           </tbody>
         </table>
+      </div>
+
+      {/* モバイル: カード表示 */}
+      <div className="md:hidden space-y-3">
+        {isLoading ? (
+          <div className="space-y-3">
+            {[...Array(3)].map((_, i) => (
+              <div key={i} className="bg-white shadow rounded-lg p-4 h-28 animate-pulse" />
+            ))}
+          </div>
+        ) : logs.length === 0 ? (
+          <div className="bg-white shadow rounded-lg p-6 text-center text-gray-500">
+            ログがありません
+          </div>
+        ) : (
+          logs.map((log) => (
+            <div key={log.id} className="bg-white shadow rounded-lg p-4">
+              <div className="flex items-center justify-between mb-3">
+                <span
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                    log.job_type === 'cron'
+                      ? 'bg-blue-100 text-blue-800'
+                      : 'bg-green-100 text-green-800'
+                  }`}
+                >
+                  {log.job_type === 'cron' ? 'Cron' : '手動'}
+                </span>
+                <span className="text-xs text-gray-500">
+                  {new Date(log.started_at).toLocaleString('ja-JP')}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-gray-50 rounded p-2">
+                  <p className="text-xs text-gray-500">新着</p>
+                  <p className="text-lg font-semibold text-blue-600">{log.new_news_count}</p>
+                </div>
+                <div className="bg-gray-50 rounded p-2">
+                  <p className="text-xs text-gray-500">ツアー</p>
+                  <p className="text-lg font-semibold text-purple-600">{log.tour_news_count}</p>
+                </div>
+                <div className="bg-gray-50 rounded p-2">
+                  <p className="text-xs text-gray-500">通知</p>
+                  <p className="text-lg font-semibold text-green-600">{log.notifications_sent}</p>
+                </div>
+              </div>
+              {log.errors_count > 0 && (
+                <p className="text-xs text-red-600 mt-2">
+                  エラー: {log.errors_count}件
+                </p>
+              )}
+            </div>
+          ))
+        )}
       </div>
     </div>
   )
