@@ -38,6 +38,7 @@ export async function scrapeNews(url: string): Promise<FirecrawlExtractResult[]>
         body: JSON.stringify({
           url,
           formats: ['extract'],
+          timeout: 60000,
           extract: {
             schema: {
               type: 'object',
