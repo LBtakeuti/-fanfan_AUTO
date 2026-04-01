@@ -1,0 +1,73 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fanfan-auto-collect-news
+  namespace: bellinfo
+spec:
+  schedule: "0 9,21 * * *"
+  timeZone: "Asia/Tokyo"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: curl
+              image: curlimages/curl:latest
+              command:
+                - curl
+                - -f
+                - -s
+                - -o
+                - /dev/null
+                - -w
+                - "%{http_code}"
+                - -H
+                - "Authorization: Bearer $(CRON_SECRET)"
+                - "http://fanfan-auto/api/cron/collect-news"
+              env:
+                - name: CRON_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: fanfan-auto-secret
+                      key: CRON_SECRET
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fanfan-auto-cleanup
+  namespace: bellinfo
+spec:
+  schedule: "0 3 * * *"
+  timeZone: "Asia/Tokyo"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: curl
+              image: curlimages/curl:latest
+              command:
+                - curl
+                - -f
+                - -s
+                - -o
+                - /dev/null
+                - -w
+                - "%{http_code}"
+                - -H
+                - "Authorization: Bearer $(CRON_SECRET)"
+                - "http://fanfan-auto/api/cron/cleanup-expired"
+              env:
+                - name: CRON_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: fanfan-auto-secret
+                      key: CRON_SECRET

@@ -65,6 +65,25 @@ CREATE TABLE IF NOT EXISTS public.collection_logs (
   created_at timestamptz DEFAULT now()
 );
 
+-- Discord Webhook設定
+CREATE TABLE IF NOT EXISTS public.discord_webhooks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  label text NOT NULL,
+  url text NOT NULL,
+  webhook_type text NOT NULL CHECK (webhook_type IN ('notification', 'admin')),
+  is_active boolean DEFAULT true,
+  created_at timestamptz DEFAULT now()
+);
+
+-- アーティスト-Webhook割り当て（中間テーブル）
+CREATE TABLE IF NOT EXISTS public.artist_webhook_assignments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  artist_id uuid NOT NULL REFERENCES public.artists(id) ON DELETE CASCADE,
+  webhook_id uuid NOT NULL REFERENCES public.discord_webhooks(id) ON DELETE CASCADE,
+  created_at timestamptz DEFAULT now(),
+  UNIQUE(artist_id, webhook_id)
+);
+
 -- インデックス
 CREATE INDEX IF NOT EXISTS idx_watch_urls_active ON artist_watch_urls(is_active);
 CREATE INDEX IF NOT EXISTS idx_news_artist ON news_items(artist_id);

@@ -1,0 +1,8 @@
+.git
+.gitignore
+node_modules
+.env*.local
+README.md
+.serena
+日次
+src

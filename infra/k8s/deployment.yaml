@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fanfan-auto
+  namespace: bellinfo
+  labels:
+    app: fanfan-auto
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fanfan-auto
+  template:
+    metadata:
+      labels:
+        app: fanfan-auto
+    spec:
+      containers:
+        - name: fanfan-auto
+          image: harbor.hexabase.io/bellinfo/fanfan-auto:latest
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: fanfan-auto-config
+            - secretRef:
+                name: fanfan-auto-secret
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+      imagePullSecrets:
+        - name: harbor-registry-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fanfan-auto
+  namespace: bellinfo
+spec:
+  selector:
+    app: fanfan-auto
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 3000
+  type: ClusterIP

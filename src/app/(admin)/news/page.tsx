@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+import { useToast } from '@/components/Toast'
 
 type NewsItem = {
   id: string
@@ -10,38 +11,54 @@ type NewsItem = {
   tour_category?: string
   ai_confidence?: string
   notified: boolean
+  published_at?: string
   created_at: string
   artist?: { name: string }
 }
 
+const PAGE_SIZE = 50
+
 export default function NewsPage() {
   const [news, setNews] = useState<NewsItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | 'tour'>('all')
   const [isSelectMode, setIsSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [isDeleting, setIsDeleting] = useState(false)
+  const { showToast } = useToast()
 
-  const fetchNews = async () => {
+  const fetchNews = useCallback(async () => {
     setIsLoading(true)
     try {
       const params = new URLSearchParams()
       if (filter === 'tour') {
         params.set('is_tour_related', 'true')
       }
+      params.set('limit', String(PAGE_SIZE))
+      params.set('offset', String(page * PAGE_SIZE))
       const response = await fetch(`/api/admin/news?${params}`)
       const data = await response.json()
       setNews(data.data || [])
+      setTotal(data.total || 0)
     } catch (error) {
       console.error('Failed to fetch news:', error)
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [filter, page])
 
   useEffect(() => {
     fetchNews()
-  }, [filter])
+  }, [fetchNews])
+
+  const totalPages = Math.ceil(total / PAGE_SIZE)
+
+  const handleFilterChange = (newFilter: 'all' | 'tour') => {
+    setFilter(newFilter)
+    setPage(0)
+  }
 
   const toggleSelectMode = () => {
     setIsSelectMode(!isSelectMode)
@@ -82,12 +99,23 @@ export default function NewsPage() {
         setSelectedIds(new Set())
         setIsSelectMode(false)
         fetchNews()
+        showToast(`${selectedIds.size}件のニュースを削除しました`)
+      } else {
+        showToast('ニュースの削除に失敗しました', 'error')
       }
     } catch (error) {
       console.error('Failed to delete news:', error)
+      showToast('ニュースの削除に失敗しました', 'error')
     } finally {
       setIsDeleting(false)
     }
+  }
+
+  const formatDate = (dateString?: string) => {
+    if (!dateString) return '-'
+    const d = new Date(dateString)
+    if (isNaN(d.getTime())) return '-'
+    return d.toLocaleDateString('ja-JP')
   }
 
   return (
@@ -96,7 +124,7 @@ export default function NewsPage() {
         <h1 className="text-2xl font-bold text-gray-900">ニュース一覧</h1>
         <div className="flex gap-2">
           <button
-            onClick={() => setFilter('all')}
+            onClick={() => handleFilterChange('all')}
             className={`px-3 py-1 text-sm rounded-md ${
               filter === 'all'
                 ? 'bg-indigo-600 text-white'
@@ -106,7 +134,7 @@ export default function NewsPage() {
             すべて
           </button>
           <button
-            onClick={() => setFilter('tour')}
+            onClick={() => handleFilterChange('tour')}
             className={`px-3 py-1 text-sm rounded-md ${
               filter === 'tour'
                 ? 'bg-indigo-600 text-white'
@@ -150,6 +178,11 @@ export default function NewsPage() {
             </button>
           </>
         )}
+        {total > 0 && (
+          <span className="text-sm text-gray-500 ml-auto">
+            全{total}件
+          </span>
+        )}
       </div>
 
       {/* PC: テーブル表示 */}
@@ -180,6 +213,9 @@ export default function NewsPage() {
                 通知
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                公開日
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 取得日時
               </th>
             </tr>
@@ -187,13 +223,13 @@ export default function NewsPage() {
           <tbody className="bg-white divide-y divide-gray-200">
             {isLoading ? (
               <tr>
-                <td colSpan={isSelectMode ? 6 : 5} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={isSelectMode ? 8 : 7} className="px-6 py-4 text-center text-gray-500">
                   読み込み中...
                 </td>
               </tr>
             ) : news.length === 0 ? (
               <tr>
-                <td colSpan={isSelectMode ? 6 : 5} className="px-6 py-4 text-center text-gray-500">
+                <td colSpan={isSelectMode ? 8 : 7} className="px-6 py-4 text-center text-gray-500">
                   ニュースがありません
                 </td>
               </tr>
@@ -252,6 +288,9 @@ export default function NewsPage() {
                     ) : (
                       <span className="text-gray-400 text-sm">-</span>
                     )}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    {formatDate(item.published_at)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {new Date(item.created_at).toLocaleString('ja-JP')}
@@ -320,15 +359,45 @@ export default function NewsPage() {
                   ) : (
                     <p className="text-sm text-gray-900 line-clamp-2">{item.title}</p>
                   )}
-                  <p className="text-xs text-gray-400 mt-1">
-                    {new Date(item.created_at).toLocaleString('ja-JP')}
-                  </p>
+                  <div className="flex gap-3 mt-1">
+                    {item.published_at && (
+                      <p className="text-xs text-gray-400">
+                        公開: {formatDate(item.published_at)}
+                      </p>
+                    )}
+                    <p className="text-xs text-gray-400">
+                      取得: {new Date(item.created_at).toLocaleString('ja-JP')}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
           ))
         )}
       </div>
+
+      {/* ページネーション */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2">
+          <button
+            onClick={() => setPage(page - 1)}
+            disabled={page === 0}
+            className="px-3 py-1 text-sm rounded-md bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            前へ
+          </button>
+          <span className="text-sm text-gray-600">
+            {page + 1} / {totalPages}
+          </span>
+          <button
+            onClick={() => setPage(page + 1)}
+            disabled={page >= totalPages - 1}
+            className="px-3 py-1 text-sm rounded-md bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            次へ
+          </button>
+        </div>
+      )}
     </div>
   )
 }

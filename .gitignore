@@ -32,9 +32,13 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
+
+# k8s secrets (実際の値を含むため追跡しない)
+infra/k8s/secret.yaml
 
 # typescript
 *.tsbuildinfo

@@ -32,28 +32,17 @@ export default function Dashboard() {
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const [artistsRes, urlsRes, newsRes, tourRes, logsRes] = await Promise.all([
-          fetch('/api/admin/artists'),
-          fetch('/api/admin/watch-urls'),
-          fetch('/api/admin/news?limit=9999'),
-          fetch('/api/admin/news?is_tour_related=true&limit=9999'),
+        const [statsRes, logsRes] = await Promise.all([
+          fetch('/api/admin/stats'),
           fetch('/api/admin/logs?limit=5'),
         ])
 
-        const [artistsData, urlsData, newsData, tourData, logsData] = await Promise.all([
-          artistsRes.json(),
-          urlsRes.json(),
-          newsRes.json(),
-          tourRes.json(),
+        const [statsData, logsData] = await Promise.all([
+          statsRes.json(),
           logsRes.json(),
         ])
 
-        setStats({
-          artists: artistsData.data?.length || 0,
-          watchUrls: urlsData.data?.length || 0,
-          newsItems: newsData.data?.length || 0,
-          tourNews: tourData.data?.length || 0,
-        })
+        setStats(statsData.data || { artists: 0, watchUrls: 0, newsItems: 0, tourNews: 0 })
         setRecentLogs(logsData.data || [])
       } catch (error) {
         console.error('Failed to fetch stats:', error)

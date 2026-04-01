@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useToast } from '@/components/Toast'
 
 type WatchUrl = {
   id: string
@@ -31,6 +32,7 @@ export default function WatchUrlsPage() {
     url: '',
     site_name: '',
   })
+  const { showToast } = useToast()
 
   const fetchData = async () => {
     try {
@@ -69,9 +71,13 @@ export default function WatchUrlsPage() {
       if (response.ok) {
         setNewUrl({ artist_id: '', url: '', site_name: '' })
         fetchData()
+        showToast('監視URLを追加しました')
+      } else {
+        showToast('監視URLの追加に失敗しました', 'error')
       }
     } catch (error) {
       console.error('Failed to add watch URL:', error)
+      showToast('監視URLの追加に失敗しました', 'error')
     } finally {
       setIsAdding(false)
     }
@@ -91,9 +97,13 @@ export default function WatchUrlsPage() {
             u.id === url.id ? { ...u, is_active: !u.is_active } : u
           )
         )
+        showToast(`監視を${!url.is_active ? '有効' : '無効'}にしました`)
+      } else {
+        showToast('状態の変更に失敗しました', 'error')
       }
     } catch (error) {
       console.error('Failed to toggle active:', error)
+      showToast('状態の変更に失敗しました', 'error')
     }
   }
 
@@ -111,9 +121,13 @@ export default function WatchUrlsPage() {
       if (response.ok) {
         setDeleteTarget(null)
         fetchData()
+        showToast('監視URLを削除しました')
+      } else {
+        showToast('監視URLの削除に失敗しました', 'error')
       }
     } catch (error) {
       console.error('Failed to delete watch URL:', error)
+      showToast('監視URLの削除に失敗しました', 'error')
     } finally {
       setIsDeleting(false)
     }
@@ -134,7 +148,7 @@ export default function WatchUrlsPage() {
               onChange={(e) =>
                 setNewUrl({ ...newUrl, artist_id: e.target.value })
               }
-              className="rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              className="rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
               required
             >
               <option value="">アーティストを選択</option>
@@ -149,7 +163,7 @@ export default function WatchUrlsPage() {
               placeholder="監視URL（https://...）"
               value={newUrl.url}
               onChange={(e) => setNewUrl({ ...newUrl, url: e.target.value })}
-              className="rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              className="rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
               required
             />
             <input
@@ -159,7 +173,7 @@ export default function WatchUrlsPage() {
               onChange={(e) =>
                 setNewUrl({ ...newUrl, site_name: e.target.value })
               }
-              className="rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+              className="rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             />
           </div>
           <button

@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '../supabase'
 import { scrapeNews } from '../firecrawl'
 import { analyzeNews } from '../ai'
-import { sendDiscordNotification } from '../notification'
+import { sendDiscordNotification, sendAdminErrorNotification } from '../notification'
 import { WatchUrl, CollectionSummary } from './types'
 import crypto from 'crypto'
 
@@ -16,6 +16,8 @@ async function processWatchUrl(
   watchUrl: WatchUrl & { artist: { name: string } }
 ): Promise<{ newsFound: number; newNews: number; tourNews: number; notificationsSent: number; skippedPastEvents: number }> {
   const result = { newsFound: 0, newNews: 0, tourNews: 0, notificationsSent: 0, skippedPastEvents: 0 }
+
+  console.log(`[Collector] Processing: ${watchUrl.artist.name} - ${watchUrl.url}`)
 
   // Firecrawlでスクレイピング
   const newsItems = await scrapeNews(watchUrl.url)
@@ -100,6 +102,7 @@ async function processWatchUrl(
             title: item.title,
             url: item.url,
             artistName: watchUrl.artist.name,
+            artistId: watchUrl.artist_id,
           },
           analysis
         )
@@ -133,6 +136,10 @@ export async function runCollection(jobType: 'cron' | 'manual'): Promise<Collect
     errors: 0,
   }
 
+  // エラー詳細を記録
+  const errorUrls: { url: string; error: string }[] = []
+  const disabledUrls: string[] = []
+
   // ログ開始
   const { data: log } = await supabaseAdmin
     .from('collection_logs')
@@ -154,11 +161,15 @@ export async function runCollection(jobType: 'cron' | 'manual'): Promise<Collect
     return summary
   }
 
+  console.log(`[Collector] Found ${watchUrls.length} active watch URLs`)
+
   // cronの場合はis_cron_enabled=trueのアーティストのみ、手動の場合は全て処理
   const filteredUrls =
     jobType === 'cron'
       ? watchUrls.filter((url) => url.artist?.is_cron_enabled !== false)
       : watchUrls
+
+  console.log(`[Collector] Processing ${filteredUrls.length} URLs (jobType: ${jobType})`)
 
   // 各URLを処理
   for (const watchUrl of filteredUrls) {
@@ -184,14 +195,17 @@ export async function runCollection(jobType: 'cron' | 'manual'): Promise<Collect
         .eq('id', watchUrl.id)
     } catch (error) {
       summary.errors++
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error'
       console.error(`Error processing ${watchUrl.url}:`, error)
+
+      errorUrls.push({ url: watchUrl.url, error: errorMessage })
 
       // エラーを記録
       await supabaseAdmin
         .from('artist_watch_urls')
         .update({
           last_checked_at: new Date().toISOString(),
-          last_error: error instanceof Error ? error.message : 'Unknown error',
+          last_error: errorMessage,
           consecutive_errors: (watchUrl.consecutive_errors || 0) + 1,
         })
         .eq('id', watchUrl.id)
@@ -199,6 +213,7 @@ export async function runCollection(jobType: 'cron' | 'manual'): Promise<Collect
       // 連続3回エラーなら自動無効化
       if ((watchUrl.consecutive_errors || 0) + 1 >= 3) {
         await supabaseAdmin.from('artist_watch_urls').update({ is_active: false }).eq('id', watchUrl.id)
+        disabledUrls.push(watchUrl.url)
       }
     }
   }
@@ -215,8 +230,22 @@ export async function runCollection(jobType: 'cron' | 'manual'): Promise<Collect
         tour_news_count: summary.tourNewsCount,
         notifications_sent: summary.notificationsSent,
         errors_count: summary.errors,
+        details: errorUrls.length > 0 ? { errorUrls, disabledUrls } : null,
       })
       .eq('id', log.id)
+  }
+
+  // エラーがあれば管理者に通知
+  if (errorUrls.length > 0) {
+    try {
+      await sendAdminErrorNotification({
+        jobType,
+        errorUrls,
+        disabledUrls,
+      })
+    } catch (notifyError) {
+      console.error('Failed to send admin error notification:', notifyError)
+    }
   }
 
   return summary

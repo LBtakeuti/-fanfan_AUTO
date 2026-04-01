@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 
 type CollectionLog = {
   id: string
@@ -15,29 +15,98 @@ type CollectionLog = {
   errors_count: number
 }
 
+const PAGE_SIZE = 20
+
 export default function LogsPage() {
   const [logs, setLogs] = useState<CollectionLog[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+
+  const fetchLogs = useCallback(async () => {
+    setIsLoading(true)
+    try {
+      const params = new URLSearchParams()
+      params.set('limit', String(PAGE_SIZE))
+      params.set('offset', String(page * PAGE_SIZE))
+      if (dateFrom) params.set('date_from', dateFrom)
+      if (dateTo) params.set('date_to', dateTo)
+      const response = await fetch(`/api/admin/logs?${params}`)
+      const data = await response.json()
+      setLogs(data.data || [])
+      setTotal(data.total || 0)
+    } catch (error) {
+      console.error('Failed to fetch logs:', error)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [page, dateFrom, dateTo])
 
   useEffect(() => {
-    const fetchLogs = async () => {
-      try {
-        const response = await fetch('/api/admin/logs')
-        const data = await response.json()
-        setLogs(data.data || [])
-      } catch (error) {
-        console.error('Failed to fetch logs:', error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
     fetchLogs()
-  }, [])
+  }, [fetchLogs])
+
+  const totalPages = Math.ceil(total / PAGE_SIZE)
+
+  const handleDateFilter = () => {
+    setPage(0)
+    fetchLogs()
+  }
+
+  const clearDateFilter = () => {
+    setDateFrom('')
+    setDateTo('')
+    setPage(0)
+  }
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-gray-900">収集ログ</h1>
+
+      {/* 日付フィルタ */}
+      <div className="bg-white shadow rounded-lg p-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">開始日</label>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">終了日</label>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="rounded-md border border-gray-300 px-3 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            />
+          </div>
+          <button
+            onClick={handleDateFilter}
+            className="px-3 py-1.5 text-sm rounded-md bg-indigo-600 text-white hover:bg-indigo-700"
+          >
+            絞り込み
+          </button>
+          {(dateFrom || dateTo) && (
+            <button
+              onClick={clearDateFilter}
+              className="px-3 py-1.5 text-sm rounded-md bg-gray-100 text-gray-700 hover:bg-gray-200"
+            >
+              クリア
+            </button>
+          )}
+          {total > 0 && (
+            <span className="text-sm text-gray-500 ml-auto">
+              全{total}件
+            </span>
+          )}
+        </div>
+      </div>
 
       {/* PC: テーブル表示 */}
       <div className="hidden md:block bg-white shadow rounded-lg overflow-hidden">
@@ -183,6 +252,29 @@ export default function LogsPage() {
           ))
         )}
       </div>
+
+      {/* ページネーション */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2">
+          <button
+            onClick={() => setPage(page - 1)}
+            disabled={page === 0}
+            className="px-3 py-1 text-sm rounded-md bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            前へ
+          </button>
+          <span className="text-sm text-gray-600">
+            {page + 1} / {totalPages}
+          </span>
+          <button
+            onClick={() => setPage(page + 1)}
+            disabled={page >= totalPages - 1}
+            className="px-3 py-1 text-sm rounded-md bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            次へ
+          </button>
+        </div>
+      )}
     </div>
   )
 }

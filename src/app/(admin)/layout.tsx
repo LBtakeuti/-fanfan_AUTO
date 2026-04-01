@@ -2,8 +2,9 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { CollectionProvider, useCollection } from '@/contexts/CollectionContext'
+import { ToastProvider } from '@/components/Toast'
 
 const navItems = [
   { href: '/', label: 'ダッシュボード' },
@@ -11,6 +12,7 @@ const navItems = [
   { href: '/watch-urls', label: '監視URL' },
   { href: '/news', label: 'ニュース' },
   { href: '/logs', label: 'ログ' },
+  { href: '/settings', label: '設定' },
 ]
 
 function GlobalCollectionIndicator() {
@@ -104,7 +106,13 @@ function GlobalModal() {
 
 function AdminLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const router = useRouter()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' })
+    router.push('/login')
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -140,6 +148,12 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
             </div>
             <div className="flex items-center gap-3">
               <GlobalCollectionIndicator />
+              <button
+                onClick={handleLogout}
+                className="hidden sm:inline-flex items-center px-3 py-1.5 text-sm text-white/80 hover:text-white hover:bg-white/10 rounded-md"
+              >
+                ログアウト
+              </button>
               {/* ハンバーガーメニューボタン */}
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -180,6 +194,12 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
                   </Link>
                 )
               })}
+              <button
+                onClick={handleLogout}
+                className="block w-full text-left px-3 py-2 rounded-md text-base font-medium text-white/80 hover:bg-white/10 hover:text-white"
+              >
+                ログアウト
+              </button>
             </div>
           </div>
         )}
@@ -201,7 +221,9 @@ export default function AdminLayout({
 }) {
   return (
     <CollectionProvider>
-      <AdminLayoutContent>{children}</AdminLayoutContent>
+      <ToastProvider>
+        <AdminLayoutContent>{children}</AdminLayoutContent>
+      </ToastProvider>
     </CollectionProvider>
   )
 }

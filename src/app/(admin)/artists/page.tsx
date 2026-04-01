@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useToast } from '@/components/Toast'
 
 type Artist = {
   id: string
@@ -19,6 +20,18 @@ type WatchUrl = {
   last_checked_at?: string
 }
 
+type Webhook = {
+  id: string
+  label: string
+  is_active: boolean
+}
+
+type WebhookAssignment = {
+  id: string
+  webhook_id: string
+  discord_webhooks: Webhook
+}
+
 export default function ArtistsPage() {
   const [artists, setArtists] = useState<Artist[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -29,6 +42,10 @@ export default function ArtistsPage() {
   const [isLoadingUrls, setIsLoadingUrls] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Artist | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [assignedWebhooks, setAssignedWebhooks] = useState<WebhookAssignment[]>([])
+  const [allWebhooks, setAllWebhooks] = useState<Webhook[]>([])
+  const [showWebhookDropdown, setShowWebhookDropdown] = useState(false)
+  const { showToast } = useToast()
 
   const fetchArtists = async () => {
     try {
@@ -56,6 +73,66 @@ export default function ArtistsPage() {
     }
   }
 
+  const fetchAssignedWebhooks = async (artistId: string) => {
+    try {
+      const response = await fetch(`/api/admin/artist-webhooks?artist_id=${artistId}`)
+      const data = await response.json()
+      setAssignedWebhooks(data.data || [])
+    } catch (error) {
+      console.error('Failed to fetch assigned webhooks:', error)
+    }
+  }
+
+  const fetchAllWebhooks = async () => {
+    try {
+      const response = await fetch('/api/admin/webhooks')
+      const data = await response.json()
+      setAllWebhooks((data.data || []).filter((w: Webhook & { webhook_type: string }) => w.webhook_type === 'notification'))
+    } catch (error) {
+      console.error('Failed to fetch webhooks:', error)
+    }
+  }
+
+  const handleAssignWebhook = async (artistId: string, webhookId: string) => {
+    try {
+      const response = await fetch('/api/admin/artist-webhooks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ artist_id: artistId, webhook_id: webhookId }),
+      })
+      if (response.ok) {
+        fetchAssignedWebhooks(artistId)
+        setShowWebhookDropdown(false)
+        showToast('Webhookを割り当てました')
+      } else {
+        const data = await response.json()
+        showToast(data.error || 'Webhookの割り当てに失敗しました', 'error')
+      }
+    } catch (error) {
+      console.error('Failed to assign webhook:', error)
+      showToast('Webhookの割り当てに失敗しました', 'error')
+    }
+  }
+
+  const handleRemoveWebhook = async (artistId: string, webhookId: string) => {
+    try {
+      const response = await fetch('/api/admin/artist-webhooks', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ artist_id: artistId, webhook_id: webhookId }),
+      })
+      if (response.ok) {
+        fetchAssignedWebhooks(artistId)
+        showToast('Webhookの割り当てを解除しました')
+      } else {
+        showToast('Webhookの解除に失敗しました', 'error')
+      }
+    } catch (error) {
+      console.error('Failed to remove webhook:', error)
+      showToast('Webhookの解除に失敗しました', 'error')
+    }
+  }
+
   useEffect(() => {
     fetchArtists()
   }, [])
@@ -64,9 +141,13 @@ export default function ArtistsPage() {
     if (selectedArtistId === artistId) {
       setSelectedArtistId(null)
       setWatchUrls([])
+      setAssignedWebhooks([])
+      setShowWebhookDropdown(false)
     } else {
       setSelectedArtistId(artistId)
       fetchWatchUrls(artistId)
+      fetchAssignedWebhooks(artistId)
+      fetchAllWebhooks()
     }
   }
 
@@ -88,9 +169,13 @@ export default function ArtistsPage() {
             a.id === artist.id ? { ...a, is_cron_enabled: !a.is_cron_enabled } : a
           )
         )
+        showToast(`Cron対象を${!artist.is_cron_enabled ? 'ON' : 'OFF'}にしました`)
+      } else {
+        showToast('Cron設定の変更に失敗しました', 'error')
       }
     } catch (error) {
       console.error('Failed to toggle cron:', error)
+      showToast('Cron設定の変更に失敗しました', 'error')
     }
   }
 
@@ -108,9 +193,13 @@ export default function ArtistsPage() {
       if (response.ok) {
         setNewArtist({ name: '', name_kana: '' })
         fetchArtists()
+        showToast('アーティストを追加しました')
+      } else {
+        showToast('アーティストの追加に失敗しました', 'error')
       }
     } catch (error) {
       console.error('Failed to add artist:', error)
+      showToast('アーティストの追加に失敗しました', 'error')
     } finally {
       setIsAdding(false)
     }
@@ -139,9 +228,13 @@ export default function ArtistsPage() {
           setWatchUrls([])
         }
         fetchArtists()
+        showToast('アーティストを削除しました')
+      } else {
+        showToast('アーティストの削除に失敗しました', 'error')
       }
     } catch (error) {
       console.error('Failed to delete artist:', error)
+      showToast('アーティストの削除に失敗しました', 'error')
     } finally {
       setIsDeleting(false)
     }
@@ -163,7 +256,7 @@ export default function ArtistsPage() {
             onChange={(e) =>
               setNewArtist({ ...newArtist, name: e.target.value })
             }
-            className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            className="flex-1 rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
             required
           />
           <input
@@ -173,7 +266,7 @@ export default function ArtistsPage() {
             onChange={(e) =>
               setNewArtist({ ...newArtist, name_kana: e.target.value })
             }
-            className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            className="flex-1 rounded-md border border-gray-300 px-3 py-2 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
           />
           <button
             type="submit"
@@ -277,52 +370,124 @@ export default function ArtistsPage() {
                   {selectedArtistId === artist.id && (
                     <tr key={`${artist.id}-urls`}>
                       <td colSpan={5} className="px-6 py-4 bg-gray-50">
-                        <div className="ml-6">
-                          <h4 className="text-sm font-medium text-gray-700 mb-2">
-                            監視URL一覧
-                          </h4>
-                          {isLoadingUrls ? (
-                            <p className="text-sm text-gray-500">読み込み中...</p>
-                          ) : watchUrls.length === 0 ? (
-                            <p className="text-sm text-gray-500">
-                              監視URLが登録されていません
-                            </p>
-                          ) : (
-                            <ul className="space-y-2">
-                              {watchUrls.map((url) => (
-                                <li
-                                  key={url.id}
-                                  className="flex items-center text-sm"
+                        <div className="ml-6 space-y-4">
+                          {/* 通知先Webhook */}
+                          <div>
+                            <h4 className="text-sm font-medium text-gray-700 mb-2">
+                              通知先 Webhook
+                            </h4>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {assignedWebhooks.length === 0 && (
+                                <span className="text-sm text-gray-400">未設定（通知は送信されません）</span>
+                              )}
+                              {assignedWebhooks.map((assignment) => (
+                                <span
+                                  key={assignment.id}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-700"
                                 >
-                                  <span
-                                    className={`inline-block w-2 h-2 rounded-full mr-2 ${
-                                      url.is_active
-                                        ? 'bg-green-500'
-                                        : 'bg-red-500'
-                                    }`}
-                                  />
-                                  <a
-                                    href={url.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-indigo-600 hover:text-indigo-900"
+                                  {assignment.discord_webhooks.label}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      handleRemoveWebhook(artist.id, assignment.webhook_id)
+                                    }}
+                                    className="ml-1 text-indigo-400 hover:text-indigo-700"
+                                  >
+                                    ×
+                                  </button>
+                                </span>
+                              ))}
+                              <div className="relative">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setShowWebhookDropdown(!showWebhookDropdown)
+                                  }}
+                                  className="inline-flex items-center px-2 py-1 text-xs border border-dashed border-indigo-400 text-indigo-600 rounded-full hover:bg-indigo-50"
+                                >
+                                  + Webhook を追加
+                                </button>
+                                {showWebhookDropdown && (
+                                  <div
+                                    className="absolute left-0 top-7 z-10 w-56 bg-white border border-gray-200 rounded-md shadow-lg"
                                     onClick={(e) => e.stopPropagation()}
                                   >
-                                    {url.site_name || url.url}
-                                  </a>
-                                  {url.last_checked_at && (
-                                    <span className="ml-2 text-gray-400 text-xs">
-                                      (最終チェック:{' '}
-                                      {new Date(url.last_checked_at).toLocaleString(
-                                        'ja-JP'
-                                      )}
-                                      )
-                                    </span>
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
+                                    {allWebhooks.length === 0 ? (
+                                      <p className="px-3 py-2 text-xs text-gray-500">通知用Webhookがありません</p>
+                                    ) : (
+                                      allWebhooks
+                                        .filter(
+                                          (w) => !assignedWebhooks.some((a) => a.webhook_id === w.id)
+                                        )
+                                        .map((webhook) => (
+                                          <button
+                                            key={webhook.id}
+                                            onClick={() => handleAssignWebhook(artist.id, webhook.id)}
+                                            className="w-full text-left px-3 py-2 text-sm hover:bg-indigo-50 text-gray-700"
+                                          >
+                                            {webhook.label}
+                                          </button>
+                                        ))
+                                    )}
+                                    {allWebhooks.filter(
+                                      (w) => !assignedWebhooks.some((a) => a.webhook_id === w.id)
+                                    ).length === 0 && allWebhooks.length > 0 && (
+                                      <p className="px-3 py-2 text-xs text-gray-500">全て割り当て済みです</p>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* 監視URL一覧 */}
+                          <div>
+                            <h4 className="text-sm font-medium text-gray-700 mb-2">
+                              監視URL一覧
+                            </h4>
+                            {isLoadingUrls ? (
+                              <p className="text-sm text-gray-500">読み込み中...</p>
+                            ) : watchUrls.length === 0 ? (
+                              <p className="text-sm text-gray-500">
+                                監視URLが登録されていません
+                              </p>
+                            ) : (
+                              <ul className="space-y-2">
+                                {watchUrls.map((url) => (
+                                  <li
+                                    key={url.id}
+                                    className="flex items-center text-sm"
+                                  >
+                                    <span
+                                      className={`inline-block w-2 h-2 rounded-full mr-2 ${
+                                        url.is_active
+                                          ? 'bg-green-500'
+                                          : 'bg-red-500'
+                                      }`}
+                                    />
+                                    <a
+                                      href={url.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-indigo-600 hover:text-indigo-900"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      {url.site_name || url.url}
+                                    </a>
+                                    {url.last_checked_at && (
+                                      <span className="ml-2 text-gray-400 text-xs">
+                                        (最終チェック:{' '}
+                                        {new Date(url.last_checked_at).toLocaleString(
+                                          'ja-JP'
+                                        )}
+                                        )
+                                      </span>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
                         </div>
                       </td>
                     </tr>
